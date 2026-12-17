@@ -25,6 +25,10 @@ public class DomainEventRecordJdbcRepository {
       + "values (:id, :event_key, :event_type, :topic, :publisher, :start_deliver_time, :trace_id, "
       + ":body, :status, :publish_time, :count, :create_time, :update_time) ";
 
+  private static final String SELECT_WAIT_SEND = "select id, event_key, event_type, topic, publisher, "
+      + "start_deliver_time, trace_id, body, status, publish_time, count, create_time, update_time "
+      + "from domain_event_record where status = :status ";
+
   private NamedParameterJdbcTemplate jdbcTemplate;
 
   /**
@@ -70,10 +74,17 @@ public class DomainEventRecordJdbcRepository {
    * 查询所有待发送的事件记录，按创建时间正序排列，时间早的排在前面。
    */
   public List<DomainEventRecord> findAllByWaitSend() {
-    String sql = String.format("select id, event_key, event_type, topic, publisher, start_deliver_time, trace_id, body, status, publish_time, count, create_time, update_time "
-        + "from domain_event_record where status = '%s' order by create_time ", DomainEventSendStatus.WaitSend);
+    return jdbcTemplate.query(SELECT_WAIT_SEND + "order by create_time",
+        Map.of("status", DomainEventSendStatus.WaitSend.toString()), new BeanPropertyRowMapper<>(DomainEventRecord.class));
+  }
 
-    return jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(DomainEventRecord.class));
+  /** 查询即时消息和已进入 MQ 可投递时间范围的待发送消息，包含上限时刻。 */
+  public List<DomainEventRecord> findReadyToSend(BjTime maxDeliverTime) {
+    // start_deliver_time 按北京时间 yyyy-MM-dd HH:mm:ss.SSS 存储，可直接按字符串比较。
+    String sql = SELECT_WAIT_SEND
+        + "and (start_deliver_time is null or start_deliver_time <= :maxDeliverTime) order by create_time";
+    return jdbcTemplate.query(sql, Map.of("status", DomainEventSendStatus.WaitSend.toString(),
+        "maxDeliverTime", maxDeliverTime.toString()), new BeanPropertyRowMapper<>(DomainEventRecord.class));
   }
 
   /**

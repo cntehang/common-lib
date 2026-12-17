@@ -13,6 +13,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class MqConfig {
 
+  public static final String MAX_ADVANCE_DAYS_PROPERTY = "${aliyun.mq.main.maxAdvanceDays:6}";
+
+  /** 事务消息默认最多提前 6 天发送到 MQ。设为非正数时不限制。 */
+  @Value(MAX_ADVANCE_DAYS_PROPERTY)
+  private int maxAdvanceDays;
+
   @Value("${aliyun.mq.accessKey}")
   private String accessKey;
 

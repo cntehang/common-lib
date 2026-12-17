@@ -36,9 +36,9 @@ public class TransactionalEventPublisher {
   }
 
   /**
-   * 发布领域事件, 并指定延时投递的时间(绝对时间，最大延迟时间为7天)。这里是将事件保存到db，由定时任务来发送到mq。
+   * 保存事件和计划投递时间，定时任务按 maxAdvanceDays 配置发送到 MQ。
    * @param event 待发布的事件
-   * @param startDeliverTime 设置消息的定时投递时间（绝对时间),最大延迟时间为7天.
+   * @param startDeliverTime 计划投递时间（北京时间），为 null 时立即投递。
    */
   public void publish(DomainEvent event, BjTime startDeliverTime) {
     doPublish(event, startDeliverTime);
@@ -58,7 +58,7 @@ public class TransactionalEventPublisher {
    * 发布领域事件，并使用稳定业务key保证同一事件类型下只写入一次事件记录.
    * @param event 待发布的事件
    * @param idempotentKey 稳定业务key
-   * @param startDeliverTime 设置消息的定时投递时间（绝对时间),最大延迟时间为7天.
+   * @param startDeliverTime 计划投递时间（北京时间），为 null 时立即投递。
    * @return true表示首次发布成功，false表示重复发布已被忽略
    */
   public boolean publishOnce(DomainEvent event, String idempotentKey, BjTime startDeliverTime) {

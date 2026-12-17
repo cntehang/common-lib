@@ -1,7 +1,9 @@
 package com.tehang.common.utility.event.cleanup;
 
+import com.tehang.common.utility.event.mq.MqConfig;
 import com.tehang.common.utility.time.BjTime;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -13,7 +15,7 @@ import java.util.Map;
  * 消息记录清理仓储.
  */
 @Repository
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class MessageRecordCleanupJdbcRepository {
 
   private static final String CUTOFF_TIME = "cutoff_time";
@@ -23,6 +25,9 @@ public class MessageRecordCleanupJdbcRepository {
   private static final String EVENT_KEYS = "event_keys";
 
   private final NamedParameterJdbcTemplate jdbcTemplate;
+
+  @Value(MqConfig.MAX_ADVANCE_DAYS_PROPERTY)
+  private int maxAdvanceDays;
 
   /** 分批删除已完成的过期事件记录. */
   public int deleteEventRecordsBefore(BjTime cutoffTime, int batchSize) {
@@ -86,18 +91,24 @@ public class MessageRecordCleanupJdbcRepository {
   public long countExpiredWaitSendRecords(BjTime cutoffTime) {
     String sql = "select count(*) from domain_event_record "
         + "where status = 'WaitSend' and create_time < :cutoff_time ";
-    return queryForCount(sql, cutoffTime);
+    Map<String, Object> params = getCutoffTimeParam(cutoffTime);
+    if (maxAdvanceDays > 0) {
+      // 尚未进入发送窗口的远期消息属于正常等待。
+      sql += "and (start_deliver_time is null or start_deliver_time <= :maxDeliverTime)";
+      params.put("maxDeliverTime", BjTime.now().plusDays(maxAdvanceDays).toString());
+    }
+    return queryForCount(sql, params);
   }
 
   /** 统计超期处理中消费记录数量. */
   public long countExpiredProcessingRecords(BjTime cutoffTime) {
     String sql = "select count(*) from domain_event_consume_record "
         + "where status = 'Processing' and create_time < :cutoff_time ";
-    return queryForCount(sql, cutoffTime);
+    return queryForCount(sql, getCutoffTimeParam(cutoffTime));
   }
 
-  private long queryForCount(String sql, BjTime cutoffTime) {
-    Long result = jdbcTemplate.queryForObject(sql, getCutoffTimeParam(cutoffTime), Long.class);
+  private long queryForCount(String sql, Map<String, Object> params) {
+    Long result = jdbcTemplate.queryForObject(sql, params, Long.class);
     return result == null ? 0L : result;
   }
 

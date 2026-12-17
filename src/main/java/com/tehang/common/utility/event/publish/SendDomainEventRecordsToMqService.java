@@ -42,8 +42,10 @@ public class SendDomainEventRecordsToMqService {
     try {
       BjTime start = BjTime.now();
 
-      // 查找待发送的事件记录，按时间正序排列
-      List<DomainEventRecord> eventRecords = eventRecordJdbcRepository.findAllByWaitSend();
+      int maxAdvanceDays = mqConfig.getMaxAdvanceDays();
+      List<DomainEventRecord> eventRecords = maxAdvanceDays > 0
+          ? eventRecordJdbcRepository.findReadyToSend(start.plusDays(maxAdvanceDays))
+          : eventRecordJdbcRepository.findAllByWaitSend();
       if (eventRecords.size() > 100) {
         log.error("待发送的事务消息数量为: {}, 请开发人员检查消息系统是否正常。", eventRecords.size());
       }
@@ -98,11 +100,13 @@ public class SendDomainEventRecordsToMqService {
     return eventRecord.getTopic();
   }
 
-  private static Long getDeliverTime(DomainEventRecord eventRecord) {
-    if (eventRecord.getStartDeliverTime() == null) {
+  private Long getDeliverTime(DomainEventRecord eventRecord) {
+    BjTime deliverTime = eventRecord.getStartDeliverTime();
+    // 等待锁或重试期间可能已到投递时间，此时直接发送即时消息。
+    if (deliverTime == null || mqConfig.getMaxAdvanceDays() > 0 && !deliverTime.isAfterNow()) {
       return null;
     }
-    return eventRecord.getStartDeliverTime().getInnerTime().getMillis();
+    return deliverTime.getInnerTime().getMillis();
   }
 
   private String getTag(String eventType) {

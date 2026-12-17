@@ -47,7 +47,7 @@ public class DomainEventRecord extends AggregateRoot<String> {
   @Column(length = 200)
   private String publisher;
 
-  /** 设置消息的延时投递时间（绝对时间),最大延迟时间为7天. null表示立即投递。*/
+  /** 计划投递时间（北京时间），null 表示立即投递。*/
   @Column(length = 23)
   private BjTime startDeliverTime;
 
